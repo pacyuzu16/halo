@@ -1,0 +1,19 @@
+# The Kinyarwanda math task, read by every kinyamath script: the prompt the model sees, the reward terms that price
+# a completion (scripts/before_training/score_offline_grpo.py reads `rewards`), and the eval's sampling settings.
+
+system_prompt: >-
+  Kemura iki kibazo cy'imibare intambwe ku yindi, kandi usobanure mu Kinyarwanda gusa.
+  Shyira igisubizo cya nyuma, umubare gusa, muri \boxed{}.
+
+rewards:
+  - source: accuracy          # the last \boxed{} equals the answer
+  - source: language          # the reasoning is written in Kinyarwanda, not English
+    weight: 0.5
+    language: kin
+    against: [eng]
+
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 1024
+  seeds: [0, 1, 2]

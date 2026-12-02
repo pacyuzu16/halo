@@ -1,0 +1,108 @@
+#!/usr/bin/env python
+"""The kinyamath data scripts: fresh items are reproducible with correct answers, translations that drop a number or
+answer in English are rejected, and the eval scores accuracy and language per seed."""
+
+import argparse
+import asyncio
+import json
+import re
+
+import pandas as pd
+import pytest
+
+from scripts.kinyamath import evaluate, translate_gsm8k
+from scripts.kinyamath.fresh_items import TEMPLATES, generate
+
+ENGLISH = (
+    "Natalia sold clips to 48 of her friends in April, and then she sold half as many clips in May. It cost $1,200."
+)
+KINYARWANDA = (
+    "Natalia yagurishije udukoresho ku nshuti ze 48 muri Mata, hanyuma muri Gicurasi agurisha kimwe cya kabiri "
+    "cyabyo. Byatwaye amadolari 1200."
+)
+
+
+def test_fresh_items_are_reproducible_and_cover_every_template():
+    items = generate(40, seed=3)
+    assert items == generate(40, seed=3)
+    assert items != generate(40, seed=4)
+    assert {item["template"] for item in items} == set(TEMPLATES)
+    assert all(int(item["answer"]) > 0 for item in items)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_fresh_item_answers_follow_from_their_numbers(seed):
+    """Spot-check three templates by recomputing the answer from the numbers in the text."""
+    for item in generate(len(TEMPLATES), seed):
+        n = [int(x) for x in re.findall(r"\d+", item["question"])]
+        expected = {
+            "goats": lambda: n[0] + n[1] - n[2],
+            "school_groups": lambda: n[0] // n[1],
+            "milk_week": lambda: n[0] * n[1] * 7,
+        }.get(item["template"])
+        if expected is not None:
+            assert int(item["answer"]) == expected()
+
+
+def test_translation_check_rejects_dropped_numbers_and_english():
+    term = translate_gsm8k.LanguageTerm(min_words=4)
+    assert translate_gsm8k.is_faithful(ENGLISH, KINYARWANDA, term, 0.7)
+    assert not translate_gsm8k.is_faithful(ENGLISH, KINYARWANDA.replace("48", ""), term, 0.7)
+    assert not translate_gsm8k.is_faithful(ENGLISH, ENGLISH, term, 0.7)
+    assert translate_gsm8k.final_answer("Some steps\n#### 1,234") == "1234"
+
+
+def test_translation_run_keeps_faithful_rows_and_resumes(tmp_path, monkeypatch):
+    async def fake_translate(client, model, english, temperature):
+        return KINYARWANDA if "Natalia" in english else "Sinzi."
+
+    monkeypatch.setattr(translate_gsm8k, "translate", fake_translate)
+    monkeypatch.setenv("FAKE_KEY", "x")
+    pd.DataFrame({"question": [ENGLISH, "Tom has 3 apples."], "answer": ["#### 72", "#### 3"]}).to_parquet(
+        tmp_path / "in.parquet"
+    )
+    args = argparse.Namespace(
+        input=tmp_path / "in.parquet",
+        output=tmp_path / "out.jsonl",
+        base_url="http://fake",
+        model="m",
+        api_key_env="FAKE_KEY",
+        limit=None,
+        concurrency=2,
+        attempts=2,
+        min_language=0.7,
+    )
+    asyncio.run(translate_gsm8k.run(args))
+    asyncio.run(translate_gsm8k.run(args))
+    rows = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(row["id"], row["answer"]) for row in rows] == [("gsm8k-train-0", "72")]
+
+
+def test_eval_scores_accuracy_and_language_per_seed(tmp_path, monkeypatch):
+    items = evaluate.load_items("fresh:7:12")
+    answers = {item["question"]: item["answer"] for item in items}
+
+    async def fake_sample(client, model, system, question, seed, sampling):
+        """Seed 1 answers wrongly in English; the other seeds answer correctly in Kinyarwanda."""
+        if seed == 1:
+            return {"text": r"We subtract the cost. The answer is \boxed{0}", "tokens": 10}
+        text = (
+            rf"Dufite amafaranga, tugakuramo ayo yaguze ku isoko kandi tukabona asigaye. \boxed{{{answers[question]}}}"
+        )
+        return {"text": text, "tokens": 20}
+
+    monkeypatch.setattr(evaluate, "sample", fake_sample)
+    args = argparse.Namespace(
+        base_url="http://fake/v1",
+        model="fake",
+        api_key="EMPTY",
+        data=["fresh:7:12"],
+        output=tmp_path,
+        limit=None,
+        concurrency=4,
+    )
+    scores = asyncio.run(evaluate.evaluate(args))["datasets"]["fresh:7:12"]
+    assert scores["accuracy_per_seed"] == [1.0, 0.0, 1.0]
+    assert scores["share_in_kinyarwanda"] == pytest.approx(2 / 3)
+    assert scores["correct_and_in_kinyarwanda"] == pytest.approx(2 / 3)
+    assert json.loads((tmp_path / "summary.json").read_text())["datasets"]["fresh:7:12"] == scores
