@@ -1,12 +1,13 @@
-"""The RLVR graders (strict ``\\boxed{}`` accuracy and a regex format check), their reward terms, and the reward
-sources the RLVR arm admits."""
+"""The RLVR graders (strict ``\\boxed{}`` accuracy, a regex format check and the response language), their reward
+terms, and the reward sources the RLVR arm admits."""
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from halo.rewards.graders.matching import extract_last_boxed
+from halo.rewards.graders.language import LanguageTerm, build_language_grader
+from halo.rewards.graders.matching import completion_text, extract_last_boxed
 from halo.rewards.terms import JudgeTerm, RewardModelTerm, RewardTerm, WhiteCircleTerm, sources_of
 
 _DEFAULT_FORMAT_PATTERN = r"<think>.*?</think>\s*<answer>.*?</answer>"
@@ -44,12 +45,6 @@ class FormatTerm(RewardTerm):
         object.__setattr__(self, "compiled", compiled)
 
 
-def completion_text(completion: Any) -> str:
-    if isinstance(completion, list):
-        return completion[-1]["content"] if completion else ""
-    return completion
-
-
 def accuracy_reward(completions: Sequence[Any], answer: Sequence[Any], **kwargs: Any) -> list[float]:
     """1.0 where the completion's last ``\\boxed{}`` equals the ground truth, else 0.0.
 
@@ -80,5 +75,9 @@ def _format_grader(term: FormatTerm):
     return grader
 
 
-RLVR_GRADERS = {AccuracyTerm: lambda term: accuracy_reward, FormatTerm: _format_grader}
-RLVR_REWARD_SOURCES = sources_of(AccuracyTerm, FormatTerm, JudgeTerm, RewardModelTerm, WhiteCircleTerm)
+RLVR_GRADERS = {
+    AccuracyTerm: lambda term: accuracy_reward,
+    FormatTerm: _format_grader,
+    LanguageTerm: build_language_grader,
+}
+RLVR_REWARD_SOURCES = sources_of(AccuracyTerm, FormatTerm, LanguageTerm, JudgeTerm, RewardModelTerm, WhiteCircleTerm)

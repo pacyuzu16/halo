@@ -203,3 +203,10 @@ def is_correct_answer(predicted: Any, expected: Any) -> bool:
     containment rewards a wrong answer that reads like the right one ("7" in "17")."""
     predicted_str, expected_str = str(predicted), str(expected)
     return exact_match(predicted_str, expected_str) or numeric_match(predicted_str, expected_str)
+
+
+def completion_text(completion: Any) -> str:
+    """The text of a completion, a plain string or a conversational message list (its last message)."""
+    if isinstance(completion, list):
+        return completion[-1]["content"] if completion else ""
+    return completion

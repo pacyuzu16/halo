@@ -30,6 +30,7 @@ Each `rewards:` [term](rewards/README.md) becomes one TRL reward function named 
 |---|---|---|
 | `accuracy` | the last `\boxed{...}` equals `answer` | none |
 | `format` | the completion matches `pattern` | `pattern`, default `<think>.*?</think>\s*<answer>.*?</answer>` under `re.DOTALL` |
+| `language` | scaled from 0 to 1: the share of the completion's words found in the `language` word list rather than in those of `against`, lowered when few words are recognized or the same words repeat; under `min_words` words (math and LaTeX removed) it scores 0 | `language` (default `kin`), `against` (default `[eng]`), `min_words` (8), `full_coverage` (0.5), `full_variety` (0.3), `lexicon_dir`; word lists live in `halo/rewards/graders/lexicons/<code>.txt`, built by `scripts/kinyamath/build_lexicons.py` |
 
 Accuracy is strict: the answer keeps only its text after a GSM8K `####`, both sides drop `,` and `$`, braces match by depth, and an empty extraction never scores. The environments' grader is looser ([QA benchmarks](../async-grpo/environments/tasks/qa-benchmarks.md#reward)).
 
