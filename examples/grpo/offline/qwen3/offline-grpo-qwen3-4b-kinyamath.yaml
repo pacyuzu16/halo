@@ -1,0 +1,59 @@
+# Offline GRPO — Qwen3-4B on Kinyarwanda math word problems, full fine-tune on one GPU.
+# Rows: GSM8K train questions translated to Kinyarwanda (scripts/kinyamath/translate_gsm8k.py), 8 completions each
+# sampled from the current policy (scripts/kinyamath/rollouts.py) and priced by scripts/kinyamath/task.yaml's rewards
+# (accuracy + 0.5 x language) through scripts/before_training/score_offline_grpo.py. Each round trains on the previous
+# round's samples, so iterated rounds approximate on-policy GRPO.
+# Launch: python scripts/training/grpo/offline.py <this config>  (scripts/kinyamath/modal_jobs.py::train on Modal)
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
+use_peft: false
+
+# --- Dataset ---
+dataset:
+- path/to/round_scored.jsonl
+test_size: 0.02
+
+# --- Offline GRPO Hyperparameters ---
+loss_type: dapo
+initial_min_log_prob: -0.5
+
+# --- Training ---
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+num_train_epochs: 1.0
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 2.0e-06
+weight_decay: 0.0
+lr_scheduler_type: constant_with_warmup
+warmup_steps: 5
+max_grad_norm: 1.0
+seed: 42
+data_seed: 42
+
+# --- Sequence Lengths ---
+max_prompt_length: 512
+max_completion_length: 1024
+
+# --- Output ---
+output_dir: checkpoints/offline-grpo-qwen3-4b-kinyamath
+save_strategy: steps                  # under `steps` the trainer also saves the final step's model
+save_steps: 1000
+save_total_limit: 1
+eval_strategy: steps
+eval_steps: 25
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true
