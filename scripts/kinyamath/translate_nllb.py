@@ -3,7 +3,7 @@
 
 The question and the prose lines of GSM8K's worked solution are translated sentence by sentence
 (``Translator.translate_nllb`` in modal_jobs.py); arithmetic lines stay as written. The same check as translate_gsm8k.py decides what is kept: every number of the English
-question survives and the language term scores the result as Kinyarwanda. A row whose solution fails the check keeps ``solution: null``. Rows in ``--output`` are skipped.
+question survives and the language term scores the result as Kinyarwanda. A row whose solution fails the check keeps ``solution: null``. Rows in ``--output``, and those listed as dropped beside it, are skipped.
 
     python scripts/kinyamath/translate_nllb.py --input gsm8k_train.parquet --output train_kin_nllb.jsonl --limit 200
 """
@@ -51,9 +51,10 @@ def build_plan(question: str, solution: str) -> tuple[list[str], list[list[str |
 def run(args: argparse.Namespace) -> None:
     term = LanguageTerm(min_words=4)
     rows = pd.read_parquet(args.input).reset_index(names="index")
-    done = set()
+    dropped_path = args.output.with_suffix(".dropped.txt")
+    done = set(dropped_path.read_text(encoding="utf-8").split()) if dropped_path.exists() else set()
     if args.output.exists():
-        done = {json.loads(line)["id"] for line in args.output.read_text(encoding="utf-8").splitlines() if line}
+        done |= {json.loads(line)["id"] for line in args.output.read_text(encoding="utf-8").splitlines() if line}
     todo = [row for row in rows.itertuples() if f"gsm8k-train-{row.index}" not in done][: args.limit]
     plans = [build_plan(row.question, row.answer) for row in todo]
     flat = [s for question, lines in plans for s in [*question, *(x for line in lines for x in line if x is not None)]]
@@ -62,7 +63,7 @@ def run(args: argparse.Namespace) -> None:
     calls = [flat[start : start + args.chunk] for start in range(0, len(flat), args.chunk)]
     translated = iter([line for batch in translator.translate_nllb.map(calls) for line in batch])
     stats = Counter()
-    with args.output.open("a", encoding="utf-8") as out:
+    with args.output.open("a", encoding="utf-8") as out, dropped_path.open("a", encoding="utf-8") as dropped:
         for row, (question, lines) in zip(todo, plans, strict=True):
             text = " ".join(next(translated) for _ in question)
             english_lines = solution_lines(row.answer)
@@ -72,6 +73,7 @@ def run(args: argparse.Namespace) -> None:
             ]
             if not is_faithful(row.question, text, term, args.min_language):
                 stats["dropped"] += 1
+                dropped.write(f"gsm8k-train-{row.index}\n")
                 continue
             solution = "\n".join(kin_lines)
             solution_ok = is_faithful("\n".join(english_lines), solution, term, args.min_language)

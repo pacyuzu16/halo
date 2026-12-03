@@ -10,7 +10,7 @@ import re
 import pandas as pd
 import pytest
 
-from scripts.kinyamath import evaluate, translate_gsm8k
+from scripts.kinyamath import build_sft, evaluate, translate_gsm8k, translate_nllb
 from scripts.kinyamath.fresh_items import TEMPLATES, generate
 
 ENGLISH = (
@@ -115,3 +115,31 @@ def test_eval_scores_accuracy_and_language_per_seed(tmp_path, monkeypatch):
     assert scores["share_in_kinyarwanda"] == pytest.approx(2 / 3)
     assert scores["correct_and_in_kinyarwanda"] == pytest.approx(2 / 3)
     assert json.loads((tmp_path / "summary.json").read_text())["datasets"]["fresh:7:12"] == scores
+
+
+GSM8K_SOLUTION = (
+    "Natalia sold 48/2 = <<48/2=24>>24 clips in May.\n"
+    "48+24 = <<48+24=72>>72\n"
+    "Natalia sold 72 clips altogether in April and May.\n#### 72"
+)
+
+
+def test_solution_plan_keeps_arithmetic_lines_and_drops_calculator_marks():
+    lines = translate_nllb.solution_lines(GSM8K_SOLUTION)
+    assert lines == [
+        "Natalia sold 48/2 = 24 clips in May.",
+        "48+24 = 72",
+        "Natalia sold 72 clips altogether in April and May.",
+    ]
+    question, plan = translate_nllb.build_plan("She sold 48. How many in May?", GSM8K_SOLUTION)
+    assert question == ["She sold 48.", "How many in May?"]
+    assert plan == [[lines[0]], [None], [lines[2]]]
+
+
+def test_sft_row_closes_the_solution_with_the_boxed_answer_and_skips_unchecked_ones():
+    item = {"id": "gsm8k-train-0", "question": "Ikibazo?", "answer": "72", "solution": "Igisubizo cy'intambwe."}
+    row = build_sft.build_row(item, "SYSTEM")
+    assert [message["role"] for message in row["messages"]] == ["system", "user", "assistant"]
+    assert row["messages"][2]["content"].endswith("\boxed{72}.")
+    assert row["messages"][2]["content"].startswith("Igisubizo cy'intambwe.")
+    assert build_sft.build_row({**item, "solution": None}, "SYSTEM") is None

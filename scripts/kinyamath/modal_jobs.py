@@ -73,7 +73,7 @@ halo_image = (
 nllb_image = (
     modal.Image.debian_slim(python_version="3.12")
     .uv_pip_install("torch==2.11.0", "transformers==5.24.0", "sentencepiece", "accelerate")
-    .env(CACHE_ENV)
+    .env({**CACHE_ENV, "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
 )
 
 
@@ -146,7 +146,7 @@ def train(method: str, round_name: str, data: str, init: str = "", max_steps: in
     return result.returncode
 
 
-@app.cls(image=nllb_image, gpu="L4", volumes={MOUNT: volume}, timeout=3600, scaledown_window=5 * 60)
+@app.cls(image=nllb_image, gpu="L40S", volumes={MOUNT: volume}, timeout=3600, scaledown_window=5 * 60)
 class Translator:
     @modal.enter()
     def load(self) -> None:
@@ -156,19 +156,30 @@ class Translator:
         volume.commit()
 
     @modal.method()
-    def translate_nllb(self, sentences: list[str], batch_size: int = 48) -> list[str]:
-        """English sentences to Kinyarwanda, in order; beam search 4."""
+    def translate_nllb(self, sentences: list[str], batch_size: int = 24) -> list[str]:
+        """English sentences to Kinyarwanda, in order; beam search 4. Sentences run longest first, and a batch that
+        runs out of GPU memory is split in half and retried."""
+        order = sorted(range(len(sentences)), key=lambda index: -len(sentences[index]))
+        out: dict[int, str] = {}
+        pending = [order[start : start + batch_size] for start in range(0, len(order), batch_size)]
+        while pending:
+            batch = pending.pop()
+            try:
+                out.update(zip(batch, self._generate([sentences[index] for index in batch]), strict=True))
+                continue
+            except torch.OutOfMemoryError:
+                if len(batch) == 1:
+                    raise
+            # Outside the handler, so the failed batch's tensors are already freed.
+            torch.cuda.empty_cache()
+            pending += [batch[: len(batch) // 2], batch[len(batch) // 2 :]]
+        return [out[index] for index in range(len(sentences))]
+
+    def _generate(self, sentences: list[str]) -> list[str]:
+        batch = self.tokenizer(sentences, return_tensors="pt", padding=True, truncation=True, max_length=256).to(
+            "cuda"
+        )
         target = self.tokenizer.convert_tokens_to_ids("kin_Latn")
-        out = []
-        for start in range(0, len(sentences), batch_size):
-            batch = self.tokenizer(
-                sentences[start : start + batch_size],
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=256,
-            ).to("cuda")
-            with torch.inference_mode():
-                tokens = self.model.generate(**batch, forced_bos_token_id=target, num_beams=4, max_new_tokens=320)
-            out.extend(self.tokenizer.batch_decode(tokens, skip_special_tokens=True))
-        return out
+        with torch.inference_mode():
+            tokens = self.model.generate(**batch, forced_bos_token_id=target, num_beams=4, max_new_tokens=320)
+        return self.tokenizer.batch_decode(tokens, skip_special_tokens=True)
