@@ -1,12 +1,14 @@
-"""Modal jobs for the Kinyarwanda math run: an OpenAI-compatible vLLM server for a policy, and Halo offline GRPO.
+"""Modal jobs for the Kinyarwanda math run: a vLLM server for a policy, Halo SFT and offline GRPO, NLLB translation.
 
     # serve the base model (or a checkpoint on the volume: KINYAMATH_SERVE_MODEL=/mnt/halo/checkpoints/round1)
     KINYAMATH_SERVE_MODEL=Qwen/Qwen3-4B-Instruct-2507 modal serve scripts/kinyamath/modal_jobs.py
-    # train one round on rows already scored and uploaded to the volume
-    modal run scripts/kinyamath/modal_jobs.py::train --round-name round1 --data data/round1_scored.jsonl
+    # SFT warm start, then one offline GRPO round on rows already scored, both uploaded to the volume
+    modal run scripts/kinyamath/modal_jobs.py::train --method sft --round-name sft --data data/sft_rows.jsonl
+    modal run scripts/kinyamath/modal_jobs.py::train --method grpo/offline --round-name round1         --data data/round1_scored.jsonl --init checkpoints/sft/checkpoint-<step>
 
-Both run on the public Halo images, so the training is stock Halo 1.3.0: the rewards are already in the rows.
-The server asks for the key in the Modal secret ``kinyamath-vllm`` (``VLLM_API_KEY``).
+Training runs stock Halo 1.3.0 on the public Halo image (the rewards are already in the rows); the server runs stock
+vLLM. The server asks for the key in the Modal secret ``kinyamath-vllm`` (``VLLM_API_KEY``). ``translate_nllb``
+translates sentences to Kinyarwanda with NLLB-200 (scripts/kinyamath/translate_nllb.py drives it).
 """
 
 import os
@@ -14,14 +16,21 @@ import subprocess
 from pathlib import Path
 
 import modal
+import torch
 import yaml
+from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 APP_NAME = "kinyamath"
 MOUNT = "/mnt/halo"
 SERVE_MODEL = os.environ.get("KINYAMATH_SERVE_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
 SERVE_GPU = os.environ.get("KINYAMATH_SERVE_GPU", "H100")
 TRAIN_GPU = os.environ.get("KINYAMATH_TRAIN_GPU", "H100")
-RECIPE = Path(__file__).resolve().parent / "../../examples/grpo/offline/qwen3/offline-grpo-qwen3-4b-kinyamath.yaml"
+NLLB_MODEL = "facebook/nllb-200-3.3B"
+EXAMPLES = Path(__file__).resolve().parent / "../../examples"
+RECIPES = {
+    "sft": EXAMPLES / "sft/qwen3/qwen3-4b-kinyamath-sft.yaml",
+    "grpo/offline": EXAMPLES / "grpo/offline/qwen3/offline-grpo-qwen3-4b-kinyamath.yaml",
+}
 CACHE_ENV = {
     "HF_HOME": f"{MOUNT}/hf",
     "HF_DATASETS_CACHE": f"{MOUNT}/hf/datasets",
@@ -57,7 +66,14 @@ halo_image = (
             "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
         }
     )
-    .add_local_file(RECIPE, "/recipe/offline-grpo.yaml")
+    .add_local_dir(EXAMPLES / "sft/qwen3", "/recipe/sft")
+    .add_local_dir(EXAMPLES / "grpo/offline/qwen3", "/recipe/grpo/offline")
+)
+
+nllb_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("torch==2.11.0", "transformers==5.24.0", "sentencepiece", "accelerate")
+    .env(CACHE_ENV)
 )
 
 
@@ -109,11 +125,12 @@ def serve() -> None:
     volumes={MOUNT: volume},
     timeout=6 * 3600,
 )
-def train(round_name: str, data: str, init: str = "", max_steps: int = 0) -> int:
-    """Offline GRPO from ``init`` (a checkpoint on the volume, or the recipe's base model) on scored rows at
-    ``data`` (relative to the volume); writes the checkpoint to ``checkpoints/<round_name>``."""
+def train(method: str, round_name: str, data: str, init: str = "", max_steps: int = 0) -> int:
+    """Halo ``method`` (``sft`` or ``grpo/offline``) from ``init`` (a checkpoint on the volume, or the recipe's base
+    model) on rows at ``data`` (relative to the volume); writes the checkpoint under ``checkpoints/<round_name>``."""
     _make_dirs()
-    config = yaml.safe_load(Path("/recipe/offline-grpo.yaml").read_text())
+    recipe = Path("/recipe", method, RECIPES[method].name)
+    config = yaml.safe_load(recipe.read_text())
     config["dataset"] = [f"{MOUNT}/{data}"]
     config["output_dir"] = f"{MOUNT}/checkpoints/{round_name}"
     if init:
@@ -124,6 +141,34 @@ def train(round_name: str, data: str, init: str = "", max_steps: int = 0) -> int
     run_config = Path(MOUNT, "tmp", f"{round_name}.yaml")
     run_config.write_text(yaml.safe_dump(config, sort_keys=False))
     os.chdir("/workspace")
-    result = subprocess.run(["whitehalo", "launch", "grpo/offline", str(run_config), "-n", "1"], check=False)
+    result = subprocess.run(["whitehalo", "launch", method, str(run_config), "-n", "1"], check=False)
     volume.commit()
     return result.returncode
+
+
+@app.cls(image=nllb_image, gpu="L4", volumes={MOUNT: volume}, timeout=3600, scaledown_window=5 * 60)
+class Translator:
+    @modal.enter()
+    def load(self) -> None:
+        _make_dirs()
+        self.tokenizer = AutoTokenizer.from_pretrained(NLLB_MODEL, src_lang="eng_Latn")
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(NLLB_MODEL, dtype=torch.bfloat16).to("cuda").eval()
+        volume.commit()
+
+    @modal.method()
+    def translate_nllb(self, sentences: list[str], batch_size: int = 48) -> list[str]:
+        """English sentences to Kinyarwanda, in order; beam search 4."""
+        target = self.tokenizer.convert_tokens_to_ids("kin_Latn")
+        out = []
+        for start in range(0, len(sentences), batch_size):
+            batch = self.tokenizer(
+                sentences[start : start + batch_size],
+                return_tensors="pt",
+                padding=True,
+                truncation=True,
+                max_length=256,
+            ).to("cuda")
+            with torch.inference_mode():
+                tokens = self.model.generate(**batch, forced_bos_token_id=target, num_beams=4, max_new_tokens=320)
+            out.extend(self.tokenizer.batch_decode(tokens, skip_special_tokens=True))
+        return out

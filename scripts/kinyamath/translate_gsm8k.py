@@ -30,17 +30,43 @@ SYSTEM_PROMPT = (
     "written, in digits; keep people's names; translate units and money words (dollars become amadolari) and keep "
     "the meaning and the question exactly the same. Reply with the Kinyarwanda translation only, nothing else."
 )
-# Digits with thousands commas folded away: "1,200" and "1200" are the same number.
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+# Kinyarwanda writes 1 to 10 as words that agree with the noun ("ibiro bibiri", "amapaji atatu"): each number's stems.
+_NUMBER_WORD_RES = {
+    str(value): re.compile(rf"\b\w*(?:{stems})\b", re.IGNORECASE)
+    for value, stems in {
+        1: "rimwe|kimwe|umwe|imwe|limwe",
+        2: "biri|byiri",
+        3: "tatu|shatu",
+        4: "bine|kane|enye|ane",
+        5: "tanu|shanu",
+        6: "tandatu|sheshatu",
+        7: "rindwi",
+        8: "munani",
+        9: "cyenda",
+        10: "cumi",
+    }.items()
+}
 
 
 def numbers(text: str) -> Counter:
-    return Counter(_NUMBER_RE.findall(re.sub(r"(?<=\d),(?=\d{3})", "", text)))
+    """The numbers written in digits; thousands commas and trailing decimal zeros folded ("1,200.50" is "1200.5")."""
+    found = _NUMBER_RE.findall(re.sub(r"(?<=\d),(?=\d{3})", "", text))
+    return Counter(number.rstrip("0").rstrip(".") if "." in number else number for number in found)
+
+
+def missing_numbers(english: str, kinyarwanda: str) -> Counter:
+    """The English numbers the translation lacks, counting a number from 1 to 10 written as a Kinyarwanda word."""
+    missing = numbers(english) - numbers(kinyarwanda)
+    for value in list(missing):
+        if value in _NUMBER_WORD_RES:
+            missing[value] -= len(_NUMBER_WORD_RES[value].findall(kinyarwanda))
+    return +missing
 
 
 def is_faithful(english: str, kinyarwanda: str, term: LanguageTerm, min_language: float) -> bool:
     """Every number of the English question is in the translation, and the translation reads as Kinyarwanda."""
-    return not (numbers(english) - numbers(kinyarwanda)) and term.score(kinyarwanda) >= min_language
+    return not missing_numbers(english, kinyarwanda) and term.score(kinyarwanda) >= min_language
 
 
 def final_answer(solution: str) -> str:

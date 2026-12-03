@@ -44,6 +44,15 @@ def test_fresh_item_answers_follow_from_their_numbers(seed):
             assert int(item["answer"]) == expected()
 
 
+def test_translation_check_reads_small_numbers_written_as_kinyarwanda_words():
+    assert not translate_gsm8k.missing_numbers(
+        "He buys 2 large pizzas and 2 small pizzas.", "Agura pizza ebyiri nini n'izindi ebyiri ntoya."
+    )
+    assert not translate_gsm8k.missing_numbers("Tina makes $18.00 an hour.", "Tina ahembwa amadolari 18 ku isaha.")
+    assert translate_gsm8k.missing_numbers("He has 5 less than half as many.", "Afite kimwe cya kabiri.") == {"5": 1}
+    assert translate_gsm8k.missing_numbers("He reads 12 pages.", "Asoma amapaji cumi n'abiri.") == {"12": 1}
+
+
 def test_translation_check_rejects_dropped_numbers_and_english():
     term = translate_gsm8k.LanguageTerm(min_words=4)
     assert translate_gsm8k.is_faithful(ENGLISH, KINYARWANDA, term, 0.7)
