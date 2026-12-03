@@ -21,7 +21,7 @@ MOUNT = "/mnt/halo"
 SERVE_MODEL = os.environ.get("KINYAMATH_SERVE_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
 SERVE_GPU = os.environ.get("KINYAMATH_SERVE_GPU", "H100")
 TRAIN_GPU = os.environ.get("KINYAMATH_TRAIN_GPU", "H100")
-RECIPE = Path(__file__).resolve().parents[2] / "examples/grpo/offline/qwen3/offline-grpo-qwen3-4b-kinyamath.yaml"
+RECIPE = Path(__file__).resolve().parent / "../../examples/grpo/offline/qwen3/offline-grpo-qwen3-4b-kinyamath.yaml"
 CACHE_ENV = {
     "HF_HOME": f"{MOUNT}/hf",
     "HF_DATASETS_CACHE": f"{MOUNT}/hf/datasets",
@@ -33,9 +33,16 @@ app = modal.App(APP_NAME)
 volume = modal.Volume.from_name("kinyamath", create_if_missing=True, version=2)
 
 vllm_image = (
-    modal.Image.from_registry("public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0", add_python="3.12")
-    .entrypoint([])
-    .env({**CACHE_ENV, "KINYAMATH_SERVE_MODEL": SERVE_MODEL})
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("vllm==0.32.0")
+    .env(
+        {
+            **CACHE_ENV,
+            "KINYAMATH_SERVE_MODEL": SERVE_MODEL,
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+            "VLLM_ATTENTION_BACKEND": "FLASH_ATTN",
+        }
+    )
 )
 halo_image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
