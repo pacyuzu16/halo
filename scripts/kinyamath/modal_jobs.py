@@ -33,7 +33,7 @@ app = modal.App(APP_NAME)
 volume = modal.Volume.from_name("kinyamath", create_if_missing=True, version=2)
 
 vllm_image = (
-    modal.Image.from_registry("public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0")
+    modal.Image.from_registry("public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0", add_python="3.12")
     .entrypoint([])
     .env({**CACHE_ENV, "KINYAMATH_SERVE_MODEL": SERVE_MODEL})
 )
