@@ -130,9 +130,10 @@ def serve() -> None:
     volumes={MOUNT: volume},
     timeout=6 * 3600,
 )
-def train(method: str, round_name: str, data: str, init: str = "", max_steps: int = 0) -> int:
+def train(method: str, round_name: str, data: str, init: str = "", max_steps: int = 0, overrides: str = "") -> int:
     """Halo ``method`` (``sft`` or ``grpo/offline``) from ``init`` (a checkpoint on the volume, or the recipe's base
-    model) on rows at ``data`` (relative to the volume); writes the checkpoint under ``checkpoints/<round_name>``."""
+    model) on rows at ``data`` (relative to the volume); writes the checkpoint under ``checkpoints/<round_name>``.
+    ``overrides`` holds space-separated ``--field=value`` scalar overrides for the recipe."""
     _make_dirs()
     recipe = Path("/recipe", method, RECIPES[method].name)
     config = yaml.safe_load(recipe.read_text())
@@ -146,7 +147,8 @@ def train(method: str, round_name: str, data: str, init: str = "", max_steps: in
     run_config = Path(MOUNT, "tmp", f"{round_name}.yaml")
     run_config.write_text(yaml.safe_dump(config, sort_keys=False))
     os.chdir("/workspace")
-    result = subprocess.run(["whitehalo", "launch", method, str(run_config), "-n", "1"], check=False)
+    command = ["whitehalo", "launch", method, str(run_config), "-n", "1", *overrides.split()]
+    result = subprocess.run(command, check=False)
     volume.commit()
     return result.returncode
 
