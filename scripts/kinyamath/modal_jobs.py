@@ -70,6 +70,11 @@ halo_image = (
     .add_local_dir(EXAMPLES / "grpo/offline/qwen3", "/recipe/grpo/offline")
 )
 
+# The judges' setting: this checkout at /workspace on the public Halo image.
+checkout_image = halo_image.add_local_dir(
+    EXAMPLES.parent, "/workspace", ignore=[".git", ".venv*", "**/__pycache__", "checkpoints", ".env"]
+)
+
 nllb_image = (
     modal.Image.debian_slim(python_version="3.12")
     .uv_pip_install("torch==2.11.0", "transformers==5.24.0", "sentencepiece", "accelerate")
@@ -142,6 +147,18 @@ def train(method: str, round_name: str, data: str, init: str = "", max_steps: in
     run_config.write_text(yaml.safe_dump(config, sort_keys=False))
     os.chdir("/workspace")
     result = subprocess.run(["whitehalo", "launch", method, str(run_config), "-n", "1"], check=False)
+    volume.commit()
+    return result.returncode
+
+
+@app.function(image=checkout_image, gpu=TRAIN_GPU, volumes={MOUNT: volume}, timeout=3 * 3600)
+def evaluate_checkout(model: str, output: str, limit: int = 0) -> int:
+    """scripts/kinyamath/evaluate.py run locally on the GPU, as the judges run it; ``model`` is a Hub ID or a path on
+    the volume, and the results land at ``output`` on the volume."""
+    _make_dirs()
+    os.chdir("/workspace")
+    command = ["python", "scripts/kinyamath/evaluate.py", "--model", model, "--output", f"{MOUNT}/{output}"]
+    result = subprocess.run(command + (["--limit", str(limit)] if limit else []), check=False)
     volume.commit()
     return result.returncode
 
