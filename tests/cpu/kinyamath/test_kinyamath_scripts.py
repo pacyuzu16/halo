@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from halo.rewards.graders.matching import extract_last_boxed
-from scripts.kinyamath import build_sft, evaluate, translate_gsm8k, translate_nllb
+from scripts.kinyamath import build_sft, evaluate, keep_informative, translate_gsm8k, translate_nllb
 from scripts.kinyamath.fresh_items import TEMPLATES, generate
 
 ENGLISH = (
@@ -145,3 +145,9 @@ def test_sft_row_closes_the_solution_with_the_boxed_answer_and_skips_unchecked_o
     assert extract_last_boxed(row["messages"][2]["content"]) == "72"
     assert row["messages"][2]["content"].startswith("Igisubizo cy'intambwe.")
     assert build_sft.build_row({**item, "solution": None}, "SYSTEM") is None
+
+
+def test_groups_with_equal_rewards_are_dropped():
+    assert keep_informative.is_informative({"rewards": [0.47, 1.47, 0.0]}, 0.05)
+    assert not keep_informative.is_informative({"rewards": [1.47, 1.47, 1.47]}, 0.05)
+    assert not keep_informative.is_informative({"rewards": [0.94, 0.96]}, 0.05)
