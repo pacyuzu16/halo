@@ -44,8 +44,7 @@ output_dir: checkpoints/offline-grpo-qwen3-4b-kinyamath
 save_strategy: steps                  # under `steps` the trainer also saves the final step's model
 save_steps: 1000
 save_total_limit: 1
-eval_strategy: steps
-eval_steps: 25
+eval_strategy: "no"                   # in-training eval generates samples, most of a round's time; evaluate.py scores the result
 save_only_model: true
 
 # --- Logging ---
