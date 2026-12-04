@@ -127,7 +127,7 @@ finetune:
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
   used: "Modal: every GPU job. vLLM serving for evals and GRPO rollouts (H100), NLLB-200 translation (L40S), Halo SFT and offline GRPO (H100). Under 30 USD in total."          # which partner platforms you used, and for what
-  url: ""           # where to look at what you built, for example a demo
+  url: "https://github.com/pacyuzu16/halo/blob/work/scripts/kinyamath/modal_jobs.py"  # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -156,7 +156,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: ["facebook/nllb-200-3.3B (translation)", "openai/gsm8k train split (questions and worked solutions)", "masakhane/afrimgsm Kinyarwanda test split (evaluation only)"]       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/pacyuzu/kinyamath"  # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
