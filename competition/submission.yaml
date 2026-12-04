@@ -108,11 +108,11 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "pacyuzu16/kinyamath-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "pacyuzu/kinyamath-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"            # path of the Halo config you trained with
   command: "python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"           # the training command you ran. Its seed goes in result.seed.
-  dataset: "pacyuzu16/kinyamath-gsm8k-rw"           # where your FULL training dataset is, on HuggingFace
+  dataset: "pacyuzu/kinyamath-gsm8k-rw"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/kinyamath/translate_nllb.py"      # path of the code that generated it
   generated_with: ["Modal: facebook/nllb-200-3.3B"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python scripts/kinyamath/evaluate.py --model Qwen/Qwen3-4B-Instruct-2507 --output results/base"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.

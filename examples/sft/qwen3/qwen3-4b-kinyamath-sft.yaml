@@ -10,7 +10,7 @@ model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
 
 # --- Dataset ---
 dataset:
-- pacyuzu16/kinyamath-gsm8k-rw@train   # sft_rows.jsonl from scripts/kinyamath/build_sft.py
+- pacyuzu/kinyamath-gsm8k-rw@train   # sft_rows.jsonl from scripts/kinyamath/build_sft.py
 conversation_field: messages
 assistant_message_template: "<|im_start|>assistant\n"
 test_size: 0.02

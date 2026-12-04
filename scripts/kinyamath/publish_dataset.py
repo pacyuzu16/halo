@@ -2,7 +2,7 @@
 """Upload the translated Kinyarwanda GSM8K data to a private Hugging Face dataset repo: ``train`` holds the SFT chat
 rows the recipe trains on, ``translations`` every kept translation with its English source. HF_TOKEN must be set.
 
-    python scripts/kinyamath/publish_dataset.py --repo pacyuzu16/kinyamath-gsm8k-rw --sft sft_rows.jsonl \
+    python scripts/kinyamath/publish_dataset.py --repo pacyuzu/kinyamath-gsm8k-rw --sft sft_rows.jsonl \
         --translations train_kin_nllb.jsonl --card dataset_card.md
 """
 
