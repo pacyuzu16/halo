@@ -18,6 +18,7 @@ from pathlib import Path
 import modal
 import torch
 import yaml
+from huggingface_hub import HfApi
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 APP_NAME = "kinyamath"
@@ -163,6 +164,23 @@ def evaluate_checkout(model: str, output: str, limit: int = 0) -> int:
     result = subprocess.run(command + (["--limit", str(limit)] if limit else []), check=False)
     volume.commit()
     return result.returncode
+
+
+@app.function(
+    image=nllb_image, volumes={MOUNT: volume}, secrets=[modal.Secret.from_name("kinyamath-hf")], timeout=3600
+)
+def publish_checkpoint(path: str, repo: str, card: str) -> str:
+    """Upload the checkpoint at ``path`` on the volume to the private model repo ``repo`` with ``card`` as its
+    README, leaving out the trainer's optimizer and RNG state. Returns the repo's URL."""
+    api = HfApi()
+    api.create_repo(repo, private=True, exist_ok=True)
+    Path(MOUNT, path, "README.md").write_text(card, encoding="utf-8")
+    api.upload_folder(
+        repo_id=repo,
+        folder_path=f"{MOUNT}/{path}",
+        ignore_patterns=["optimizer*", "rng_state*", "scheduler*", "trainer_state.json", "training_args.bin"],
+    )
+    return f"https://huggingface.co/{repo}"
 
 
 @app.cls(image=nllb_image, gpu="L40S", volumes={MOUNT: volume}, timeout=3600, scaledown_window=5 * 60)
