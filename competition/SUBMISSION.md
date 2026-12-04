@@ -7,36 +7,52 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-hf
 - Model: Qwen/Qwen3-4B-Instruct-2507
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Category (optimization tracks): not applicable
+- Reference row (optimization tracks): not applicable
+- Best-use tracks: modal
 - Team lead: @pacyuzu16
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Kinyarwanda-speaking pupils learn math in Kinyarwanda, but the base model solves few Kinyarwanda word problems and
+rarely answers in Kinyarwanda. We translated GSM8K's training questions and worked solutions with NLLB-200
+(`scripts/kinyamath/translate_nllb.py`). A translation was kept only if it preserves every number and scores as
+Kinyarwanda. We then fine-tuned with Halo SFT (`examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml`). Halo gains a
+`language` reward term (`halo/rewards/graders/language.py`) that scores how much of a reply is in a target language.
+It filters the data, scores the eval, and prices GRPO rollouts.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+AfriMGSM-kin accuracy, mean of 3 seeds: 0.032 for the base model and 0.26 for ours. The 250 Kinyarwanda test problems
+were never used in training. The box must match the reference. Sampling: seeds 0, 1 and 2, temperature 0.7, top_p 0.95,
+at most 1024 new tokens, training seed 42, one H100.
+
+- AfriMGSM-kin, correct and written in Kinyarwanda: 0.016 → 0.245
+- AfriMGSM-kin, share of replies in Kinyarwanda: 0.203 → 0.896
+- AfriMGSM-kin, mean reply tokens: 854 → 181
+- fresh Rwandan-context problems (fresh:2026:300), accuracy: 0.29 → 0.84
+- fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda: 0.211 → 0.776
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml --report_to=none
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One H100; about 6 minutes. Score a model with
+`python scripts/kinyamath/evaluate.py --model <model> --output results/<name>`.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+facebook/nllb-200-3.3B (translation), openai/gsm8k train split (questions and worked solutions), masakhane/afrimgsm
+Kinyarwanda test split (evaluation only).
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The training questions are machine-translated, so their wording is narrower than AfriMGSM's human translations. We did
+not measure English math or general chat after the fine-tune. Offline GRPO from the SFT model made it worse at both
+doses we tried. The submitted model is the SFT model.
 
 ## Acknowledgment
 
