@@ -10,6 +10,7 @@ import re
 import pandas as pd
 import pytest
 
+from halo.rewards.graders.matching import extract_last_boxed
 from scripts.kinyamath import build_sft, evaluate, translate_gsm8k, translate_nllb
 from scripts.kinyamath.fresh_items import TEMPLATES, generate
 
@@ -140,6 +141,7 @@ def test_sft_row_closes_the_solution_with_the_boxed_answer_and_skips_unchecked_o
     item = {"id": "gsm8k-train-0", "question": "Ikibazo?", "answer": "72", "solution": "Igisubizo cy'intambwe."}
     row = build_sft.build_row(item, "SYSTEM")
     assert [message["role"] for message in row["messages"]] == ["system", "user", "assistant"]
-    assert row["messages"][2]["content"].endswith("\boxed{72}.")
+    assert row["messages"][2]["content"].endswith(r"\boxed{72}.")
+    assert extract_last_boxed(row["messages"][2]["content"]) == "72"
     assert row["messages"][2]["content"].startswith("Igisubizo cy'intambwe.")
     assert build_sft.build_row({**item, "solution": None}, "SYSTEM") is None

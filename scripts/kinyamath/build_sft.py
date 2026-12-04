@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Build SFT chat rows from translated GSM8K rows: the task's system prompt, the Kinyarwanda question, and the
-Kinyarwanda worked solution closed by the answer in ``\boxed{}``. Rows without a checked solution are skipped.
+Kinyarwanda worked solution closed by the answer in ``\\boxed{}``. Rows without a checked solution are skipped.
 
     python scripts/kinyamath/build_sft.py --input train_kin_nllb.jsonl --output sft_rows.jsonl
 """
@@ -19,7 +19,7 @@ ANSWER_LEAD = "Igisubizo ni"
 def build_row(item: dict, system_prompt: str) -> dict | None:
     if not item.get("solution"):
         return None
-    reply = f"{item['solution']}\n\n{ANSWER_LEAD} \boxed{{{item['answer']}}}."
+    reply = f"{item['solution']}\n\n{ANSWER_LEAD} \\boxed{{{item['answer']}}}."
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": item["question"]},
