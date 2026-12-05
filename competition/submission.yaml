@@ -28,7 +28,7 @@ track: "ft-hf"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: ["modal"]
+partner_tracks: ["modal", "openrouter"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
 title: "Kinyamath: Qwen3-4B solves math word problems and explains them in Kinyarwanda"
@@ -58,7 +58,7 @@ run:
   config: "examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 6     # how long the command takes on that hardware
+  minutes: 8     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -71,7 +71,7 @@ result:
   metric: "AfriMGSM-kin accuracy: the last boxed answer equals the reference, over the 250 Kinyarwanda test problems"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "fraction correct, mean of 3 seeds"
   baseline: 0.032    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.26       # the same WITH it
+  value: 0.339      # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 42
   conditions: "sampling seeds 0, 1, 2; temperature 0.7; top_p 0.95; at most 1024 new tokens; Kinyarwanda system prompt from scripts/kinyamath/task.yaml"    # anything else that fixes the measurement: batch size, context length, sampling settings
@@ -80,11 +80,11 @@ result:
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "AfriMGSM-kin, correct and written in Kinyarwanda", baseline: 0.016, value: 0.245}
-    - {label: "AfriMGSM-kin, share of replies in Kinyarwanda", baseline: 0.203, value: 0.896}
-    - {label: "AfriMGSM-kin, mean reply tokens", baseline: 854, value: 181}
-    - {label: "fresh Rwandan-context problems (fresh:2026:300), accuracy", baseline: 0.29, value: 0.84}
-    - {label: "fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda", baseline: 0.211, value: 0.776}
+    - {label: "AfriMGSM-kin, correct and written in Kinyarwanda", baseline: 0.016, value: 0.316}
+    - {label: "AfriMGSM-kin, share of replies in Kinyarwanda", baseline: 0.203, value: 0.937}
+    - {label: "AfriMGSM-kin, mean reply tokens", baseline: 854, value: 160}
+    - {label: "fresh Rwandan-context problems (fresh:2026:300), accuracy", baseline: 0.29, value: 0.904}
+    - {label: "fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda", baseline: 0.211, value: 0.83}
   # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
@@ -114,7 +114,7 @@ finetune:
   command: "python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"           # the training command you ran. Its seed goes in result.seed.
   dataset: "pacyuzu/kinyamath-gsm8k-rw"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/kinyamath/translate_nllb.py"      # path of the code that generated it
-  generated_with: ["Modal: facebook/nllb-200-3.3B"]    # models that generated the data, each as "<service>: <model>"
+  generated_with: ["Modal: facebook/nllb-200-3.3B", "OpenRouter: google/gemini-3.5-flash", "OpenRouter: google/gemini-3.6-flash", "OpenRouter: google/gemini-3.7-flash"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python scripts/kinyamath/evaluate.py --model Qwen/Qwen3-4B-Instruct-2507 --output results/base"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "masakhane/afrimgsm (data/kin/test.tsv) and scripts/kinyamath/fresh_items.py (fresh:2026:300)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: "https://x.com/wel0verw/status/2128820473740021989"  # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
@@ -126,7 +126,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: every GPU job. vLLM serving for evals and GRPO rollouts (H100), NLLB-200 translation (L40S), Halo SFT and offline GRPO (H100). Under 30 USD in total."          # which partner platforms you used, and for what
+  used: "Modal: every GPU job. vLLM serving for evals and GRPO rollouts (H100), NLLB-200 translation (L40S), Halo SFT, the five-setting SFT sweep and offline GRPO (H100); about 28 USD in total. OpenRouter: the validation set (223 held-out GSM8K questions translated by Gemini 3.5/3.6/3.7 Flash) that chose the SFT settings, and a blind two-judge comparison of explanations (Claude Sonnet 5.5 and Gemini 3.8 Flash, 150 AfriMGSM pairs each, both orders); about 13 USD of the 15 USD credit."          # which partner platforms you used, and for what
   url: "https://github.com/pacyuzu16/halo/blob/work/scripts/kinyamath/modal_jobs.py"  # where to look at what you built, for example a demo
   video: ""
 
@@ -164,7 +164,7 @@ writeup: "https://huggingface.co/spaces/pacyuzu/kinyamath"  # address of your wr
 artifacts: []       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "We also ran offline GRPO from the SFT model (accuracy plus 0.5 x language reward, 2,000 questions x 8 samples, groups with equal rewards dropped). It made the model worse at both doses we tried: lr 2e-6 for 802 steps gave 20.4% on AfriMGSM-kin and 73.6% on fresh items; lr 5e-7 for 200 steps gave 19.5% and 61.3%. The submitted model is the SFT model."           # free form: anything else the judges should know
+notes: "We also ran offline GRPO from the SFT model (accuracy plus 0.5 x language reward, 2,000 questions x 8 samples, groups with equal rewards dropped). It made the model worse at both doses we tried: lr 2e-6 for 802 steps gave 20.4% on AfriMGSM-kin and 73.6% on fresh items; lr 5e-7 for 200 steps gave 19.5% and 61.3%. The submitted model is the SFT model. Its settings (3 epochs, learning rate 2e-5) were chosen on a separate validation set of 223 held-out GSM8K questions (dataset config validation) among five settings: 0.428 there against 0.363 for our first setting (2 epochs, 1e-5), which scored 0.26 on AfriMGSM-kin. Two LLM judges (Claude Sonnet 5.5, Gemini 3.8 Flash) compared base and fine-tuned explanations blind, in both orders: see the writeup."           # free form: anything else the judges should know
 limitations: "Training questions are machine translated, so their wording is narrower than AfriMGSM's human translations; NLLB sometimes names one object two ways in a problem. We did not measure English math or general chat after the fine-tune. NLLB-200 is CC-BY-NC-4.0, so the translated dataset is for non-commercial use."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.

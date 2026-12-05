@@ -11,7 +11,15 @@ import pandas as pd
 import pytest
 
 from halo.rewards.graders.matching import extract_last_boxed
-from scripts.kinyamath import build_sft, evaluate, keep_informative, translate_gsm8k, translate_nllb
+from scripts.kinyamath import (
+    build_sft,
+    build_validation,
+    evaluate,
+    judge_explanations,
+    keep_informative,
+    translate_gsm8k,
+    translate_nllb,
+)
 from scripts.kinyamath.fresh_items import TEMPLATES, generate
 
 ENGLISH = (
@@ -151,3 +159,42 @@ def test_groups_with_equal_rewards_are_dropped():
     assert keep_informative.is_informative({"rewards": [0.47, 1.47, 0.0]}, 0.05)
     assert not keep_informative.is_informative({"rewards": [1.47, 1.47, 1.47]}, 0.05)
     assert not keep_informative.is_informative({"rewards": [0.94, 0.96]}, 0.05)
+
+
+def test_judge_counts_a_win_only_when_both_orders_agree():
+    a_better = {"steps_1": 5, "steps_2": 2, "kinyarwanda_1": 4, "kinyarwanda_2": 1, "better": 1, "reason": ""}
+    b_better_swapped = {"steps_1": 2, "steps_2": 5, "kinyarwanda_1": 1, "kinyarwanda_2": 4, "better": 2, "reason": ""}
+    result = judge_explanations.combine(a_better, b_better_swapped)
+    assert result["winner"] == "a"
+    assert (result["steps_a"], result["steps_b"]) == (5, 2)
+    position_bias = {**b_better_swapped, "better": 1}
+    assert judge_explanations.combine(a_better, position_bias)["winner"] == "tie"
+
+
+def test_judge_rejects_malformed_verdicts():
+    good = '{"steps_1": 4, "steps_2": 2, "kinyarwanda_1": 5, "kinyarwanda_2": 3, "better": 1, "reason": "x"}'
+    assert judge_explanations.parse_verdict("Here: " + good)["better"] == 1
+    assert judge_explanations.parse_verdict(good.replace('"steps_2": 2', '"steps_2": 9')) is None
+    assert judge_explanations.parse_verdict(good.replace('"better": 1', '"better": 3')) is None
+    assert judge_explanations.parse_verdict("no json") is None
+
+
+def test_judge_pairs_replies_by_item_and_seed(tmp_path):
+    rows_a = [{"id": f"q{i}", "seed": s, "text": f"a{i}{s}"} for i in range(3) for s in (0, 1)]
+    rows_b = [{"id": f"q{i}", "seed": s, "text": f"b{i}{s}"} for i in (2, 1, 0) for s in (1, 0)]
+    for name, rows in (("a", rows_a), ("b", rows_b)):
+        (tmp_path / name).write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    pairs = judge_explanations.load_pairs(tmp_path / "a", tmp_path / "b", 10, 0)
+    assert len(pairs) == 6
+    assert all(a["text"][1:] == b["text"][1:] for a, b in pairs)
+    assert pairs == judge_explanations.load_pairs(tmp_path / "a", tmp_path / "b", 10, 0)
+
+
+def test_validation_picks_only_dropped_rows_and_keeps_their_index():
+    gsm8k = pd.DataFrame({"question": [f"q{i}" for i in range(20)], "answer": ["#### 1"] * 20})
+    dropped = [f"gsm8k-train-{i}" for i in (3, 7, 11, 15, 19)]
+    picked = build_validation.pick_heldout(gsm8k, dropped, 3, seed=0)
+    assert len(picked) == 3
+    assert set(picked.index) <= {3, 7, 11, 15, 19}
+    assert list(picked["question"]) == [f"q{i}" for i in picked.index]
+    assert picked.equals(build_validation.pick_heldout(gsm8k, dropped, 3, seed=0))
