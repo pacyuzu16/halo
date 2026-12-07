@@ -42,7 +42,7 @@ at most 1024 new tokens, training seed 42, one H100.
 ## How to reproduce
 
 ```bash
-python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml --report_to=none
+python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml --report_to=none --output_dir=/tmp/kinyamath-sft
 ```
 
 One H100; about 8 minutes. Score a model with
