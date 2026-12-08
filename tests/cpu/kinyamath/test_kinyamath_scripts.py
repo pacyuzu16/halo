@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """The kinyamath data scripts: fresh items are reproducible with correct answers, translations that drop a number or
-answer in English are rejected, and the eval scores accuracy and language per seed."""
+answer in English are rejected, the eval scores accuracy and language per seed, and the overlap check finds
+eval questions that are in the training data."""
 
 import argparse
 import asyncio
@@ -14,6 +15,7 @@ from halo.rewards.graders.matching import extract_last_boxed
 from scripts.kinyamath import (
     build_sft,
     build_validation,
+    check_overlap,
     evaluate,
     judge_explanations,
     keep_informative,
@@ -238,3 +240,18 @@ def test_english_rows_are_a_fixed_draw_under_the_english_prompt():
     number = rows[0]["id"].split("-")[2]
     assert (system, user) == ("EN", f"Q{number}?")
     assert extract_last_boxed(reply) == number
+
+
+def test_overlap_check_finds_copies_and_reworded_copies_but_not_new_questions():
+    train = [ENGLISH, "Tom has 3 apples and buys 4 more apples at the market today. How many apples does he have now?"]
+    index = check_overlap.TrainIndex(train)
+    items = [
+        {"question": ENGLISH.upper().replace(",", " ,")},
+        {"question": "Tom has 3 apples and buys 4 more apples at the market today. How many apples has he got?"},
+        {"question": "A bus carries 40 pupils to Huye and 25 of them get off at the first stop. How many remain?"},
+    ]
+    result = check_overlap.check(items, index)
+    assert result["exact_matches"] == 1
+    assert result[f"near_duplicates_at_{check_overlap.NEAR_DUPLICATE}"] == 2
+    assert result["max_similarity"] == 1.0
+    assert index.nearest(items[2]["question"]) == (0.0, None)
