@@ -1,0 +1,45 @@
+# Online GRPO for Kinyamath, from the SFT model (examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml): each step samples
+# 8 replies per question from the current policy on the rollout server and prices them like
+# scripts/kinyamath/task.yaml: accuracy plus 0.5 x the Kinyarwanda language reward.
+model_name_or_path: pacyuzu/kinyamath-qwen3-4b
+dataset: pacyuzu/kinyamath-gsm8k-rw:translations@train
+test_size: 0.01
+prompt_field: question
+answer_field: answer
+system_prompt: >-
+  Kemura iki kibazo cy'imibare intambwe ku yindi, kandi usobanure mu Kinyarwanda gusa.
+  Shyira igisubizo cya nyuma, umubare gusa, muri \boxed{}.
+rewards:
+  - source: accuracy
+  - source: language
+    weight: 0.5
+    language: kin
+    against: [eng]
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+loss_type: grpo
+num_generations: 8
+temperature: 1.0
+per_device_train_batch_size: 16
+gradient_accumulation_steps: 4
+max_steps: 300
+learning_rate: 1.0e-06
+lr_scheduler_type: constant_with_warmup
+warmup_steps: 10
+max_prompt_length: 512
+max_completion_length: 768
+gradient_checkpointing: true
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+output_dir: checkpoints/online-grpo-qwen3-4b-kinyamath
+save_strategy: steps
+save_steps: 100
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: []
+use_peft: false
+seed: 42

@@ -118,6 +118,7 @@ def test_eval_scores_accuracy_and_language_per_seed(tmp_path, monkeypatch):
         output=tmp_path,
         limit=None,
         concurrency=4,
+        system_prompt=None,
     )
     scores = asyncio.run(evaluate.evaluate(args))["datasets"]["fresh:7:12"]
     assert scores["accuracy_per_seed"] == [1.0, 0.0, 1.0]
@@ -198,3 +199,42 @@ def test_validation_picks_only_dropped_rows_and_keeps_their_index():
     assert set(picked.index) <= {3, 7, 11, 15, 19}
     assert list(picked["question"]) == [f"q{i}" for i in picked.index]
     assert picked.equals(build_validation.pick_heldout(gsm8k, dropped, 3, seed=0))
+
+
+def test_eval_sends_the_overriding_system_prompt(tmp_path, monkeypatch):
+    seen = set()
+
+    async def fake_sample(client, model, system, question, seed, sampling):
+        seen.add(system)
+        return {"text": r"oxed{0}", "tokens": 1}
+
+    monkeypatch.setattr(evaluate, "sample", fake_sample)
+    args = argparse.Namespace(
+        base_url="http://fake/v1",
+        model="fake",
+        api_key="EMPTY",
+        data=["fresh:7:2"],
+        output=tmp_path,
+        limit=None,
+        concurrency=2,
+        system_prompt="Answer in English.",
+    )
+    summary = asyncio.run(evaluate.evaluate(args))
+    assert seen == {"Answer in English."}
+    assert summary["system_prompt"] == "Answer in English."
+
+
+def test_english_rows_are_a_fixed_draw_under_the_english_prompt():
+    items = [
+        {"id": f"gsm8k-train-{i}", "answer": str(i), "question_en": f"Q{i}?", "solution_en": f"S{i}."}
+        for i in range(10)
+    ]
+    items[3]["solution_en"] = None
+    rows = build_sft.build_english_rows(items, 5, "EN", seed=1)
+    assert rows == build_sft.build_english_rows(items, 5, "EN", seed=1)
+    assert len(rows) == 5 and all(row["id"].endswith("-en") for row in rows)
+    assert "gsm8k-train-3-en" not in {row["id"] for row in rows}
+    system, user, reply = (m["content"] for m in rows[0]["messages"])
+    number = rows[0]["id"].split("-")[2]
+    assert (system, user) == ("EN", f"Q{number}?")
+    assert extract_last_boxed(reply) == number

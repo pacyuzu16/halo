@@ -8,8 +8,9 @@ it, the model is reached through an OpenAI-compatible server such as vLLM. Each 
     python scripts/kinyamath/evaluate.py --model Qwen/Qwen3-4B-Instruct-2507 --output results/base
     python scripts/kinyamath/evaluate.py --base-url http://localhost:8000/v1 --model policy --output results/served
 
-``--data`` takes ``afrimgsm-kin`` (AfriMGSM's human-translated Kinyarwanda test set), ``fresh:<seed>:<n>`` (new items
-from fresh_items.py) or a JSONL path with ``question`` and ``answer``.
+``--data`` takes ``afrimgsm-kin`` (AfriMGSM's human-translated Kinyarwanda test set), ``gsm8k-en`` (GSM8K's English
+test split, a check that English math did not regress), ``fresh:<seed>:<n>`` (new items from fresh_items.py) or a
+JSONL path with ``question`` and ``answer``.
 """
 
 import argparse
@@ -28,9 +29,11 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from halo.rewards.graders.language import LanguageTerm
 from halo.rewards.graders.verifiable import accuracy_reward
 from scripts.kinyamath.fresh_items import generate
+from scripts.kinyamath.translate_gsm8k import final_answer
 
 TASK = Path(__file__).with_name("task.yaml")
 AFRIMGSM = "masakhane/afrimgsm"
+GSM8K = "openai/gsm8k"
 # A reply counts as written in Kinyarwanda at this language score or above.
 KINYARWANDA_THRESHOLD = 0.7
 
@@ -43,6 +46,12 @@ def load_items(spec: str) -> list[dict]:
         return [
             {"id": f"afrimgsm-kin-{i}", "question": q, "answer": a.strip().removesuffix(".0")}
             for i, (q, a) in enumerate(zip(frame["question"], frame["answer_number"], strict=True))
+        ]
+    if spec == "gsm8k-en":
+        frame = pd.read_parquet(hf_hub_download(GSM8K, "main/test-00000-of-00001.parquet", repo_type="dataset"))
+        return [
+            {"id": f"gsm8k-test-{i}", "question": q, "answer": final_answer(a)}
+            for i, (q, a) in enumerate(zip(frame["question"], frame["answer"], strict=True))
         ]
     if spec.startswith("fresh:"):
         _, seed, n = spec.split(":")
@@ -120,13 +129,15 @@ async def sample_items(args: argparse.Namespace, task: dict, items: list[dict]) 
 
 async def evaluate(args: argparse.Namespace) -> dict:
     task = yaml.safe_load(TASK.read_text(encoding="utf-8"))
+    if args.system_prompt is not None:
+        task["system_prompt"] = args.system_prompt
     sampling = task["sampling"]
     (spec,) = (term for term in task["rewards"] if term["source"] == LanguageTerm.source)
     language = LanguageTerm(**{k: v for k, v in spec.items() if k not in ("source", "weight")})
     if args.base_url is None:
         args.local = LocalModel(args.model, args.batch_size)
     args.output.mkdir(parents=True, exist_ok=True)
-    summary: dict = {"model": args.model, "sampling": sampling, "datasets": {}}
+    summary: dict = {"model": args.model, "system_prompt": task["system_prompt"], "sampling": sampling, "datasets": {}}
 
     for spec in args.data:
         items = load_items(spec)[: args.limit]
@@ -171,6 +182,11 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None, help="score only the first N items of each dataset")
     parser.add_argument("--concurrency", type=int, default=64, help="requests in flight to the server")
     parser.add_argument("--batch-size", type=int, default=64, help="prompts per local generate call")
+    parser.add_argument(
+        "--system-prompt",
+        default=None,
+        help="replaces task.yaml's prompt, e.g. its english_system_prompt for gsm8k-en",
+    )
     asyncio.run(evaluate(parser.parse_args()))
 
 

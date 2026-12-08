@@ -5,6 +5,9 @@ system_prompt: >-
   Kemura iki kibazo cy'imibare intambwe ku yindi, kandi usobanure mu Kinyarwanda gusa.
   Shyira igisubizo cya nyuma, umubare gusa, muri \boxed{}.
 
+# The prompt of the English rows build_sft.py mixes in (--english-share) and of the gsm8k-en regression check.
+english_system_prompt: Solve the problem step by step and put your final numeric answer in \boxed{}.
+
 rewards:
   - source: accuracy          # the last \boxed{} equals the answer
   - source: language          # the reasoning is written in Kinyarwanda, not English
