@@ -1,7 +1,9 @@
-# Online GRPO for Kinyamath, from the SFT model (examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml): each step samples
-# 8 replies per question from the current policy on the rollout server and prices them like
-# scripts/kinyamath/task.yaml: accuracy plus 0.5 x the Kinyarwanda language reward.
-model_name_or_path: pacyuzu/kinyamath-qwen3-4b
+# Online GRPO for Kinyamath, stage 2: from the stage-1 SFT model (examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml,
+# published as pacyuzu/kinyamath-qwen3-4b-sft). Each step samples 8 replies per question from the current policy on
+# the rollout server and prices them like scripts/kinyamath/task.yaml: accuracy plus 0.5 x the Kinyarwanda language
+# reward. Two GPUs, one for the trainer and one for the vLLM server: scripts/kinyamath/online_grpo_modal.py runs both
+# in one Modal container. Step 300 is pacyuzu/kinyamath-qwen3-4b.
+model_name_or_path: pacyuzu/kinyamath-qwen3-4b-sft
 dataset: pacyuzu/kinyamath-gsm8k-rw:translations@train
 test_size: 0.01
 prompt_field: question

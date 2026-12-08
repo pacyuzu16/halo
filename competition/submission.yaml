@@ -34,7 +34,7 @@ partner_tracks: ["modal", "openrouter"]
 title: "Kinyamath: Qwen3-4B solves math word problems and explains them in Kinyarwanda"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Qwen3-4B-Instruct-2507 solves 3.2% of AfriMGSM's Kinyarwanda problems and answers in Kinyarwanda only a fifth of the time. We translated GSM8K's training questions and worked solutions into Kinyarwanda with NLLB-200, kept only translations that preserve every number and score as Kinyarwanda, and fine-tuned with Halo SFT. Halo gains a language reward term (halo/rewards/graders/language.py) that scores how much of a reply is in a target language, used here to filter data and to score evals and GRPO rollouts. The fine-tuned model solves 26.0% of AfriMGSM-kin, nearly all in Kinyarwanda, with replies a fifth as long."
+description: "Qwen3-4B-Instruct-2507 solves 3.2% of AfriMGSM's Kinyarwanda problems and answers in Kinyarwanda only a fifth of the time. We translated GSM8K's training questions and worked solutions into Kinyarwanda with NLLB-200 and kept only translations that preserve every number and score as Kinyarwanda. Halo SFT on those rows, mixed with as many English GSM8K rows, is followed by online GRPO on Modal that rewards a correct answer and a Kinyarwanda explanation. Halo gains a language reward term (halo/rewards/graders/language.py) that scores how much of a reply is in a target language; it filters the data, scores the eval and prices the GRPO rollouts. The final model solves 39.5% of AfriMGSM-kin, nearly all in Kinyarwanda, with replies a sixth as long, and keeps most of its English math."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -58,7 +58,7 @@ run:
   config: "examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 8     # how long the command takes on that hardware
+  minutes: 13     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -71,7 +71,7 @@ result:
   metric: "AfriMGSM-kin accuracy: the last boxed answer equals the reference, over the 250 Kinyarwanda test problems"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "fraction correct, mean of 3 seeds"
   baseline: 0.032    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.339      # the same WITH it
+  value: 0.395      # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 42
   conditions: "sampling seeds 0, 1, 2; temperature 0.7; top_p 0.95; at most 1024 new tokens; Kinyarwanda system prompt from scripts/kinyamath/task.yaml"    # anything else that fixes the measurement: batch size, context length, sampling settings
@@ -80,11 +80,12 @@ result:
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "AfriMGSM-kin, correct and written in Kinyarwanda", baseline: 0.016, value: 0.316}
-    - {label: "AfriMGSM-kin, share of replies in Kinyarwanda", baseline: 0.203, value: 0.937}
-    - {label: "AfriMGSM-kin, mean reply tokens", baseline: 854, value: 160}
-    - {label: "fresh Rwandan-context problems (fresh:2026:300), accuracy", baseline: 0.29, value: 0.904}
-    - {label: "fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda", baseline: 0.211, value: 0.83}
+    - {label: "AfriMGSM-kin, correct and written in Kinyarwanda", baseline: 0.016, value: 0.392}
+    - {label: "AfriMGSM-kin, share of replies in Kinyarwanda", baseline: 0.203, value: 0.985}
+    - {label: "AfriMGSM-kin, mean reply tokens", baseline: 854, value: 146}
+    - {label: "fresh Rwandan-context problems (fresh:2026:300), accuracy", baseline: 0.29, value: 0.944}
+    - {label: "fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda", baseline: 0.211, value: 0.944}
+    - {label: "English GSM8K test, first 500 problems, English prompt (regression check)", baseline: 0.904, value: 0.797}
   # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
@@ -110,10 +111,10 @@ optimization:
 finetune:
   checkpoint: "pacyuzu/kinyamath-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: "examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"            # path of the Halo config you trained with
-  command: "python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml"           # the training command you ran. Its seed goes in result.seed.
+  recipe: "examples/grpo/online/qwen3/online-grpo-qwen3-4b-kinyamath.yaml"            # path of the Halo config you trained with
+  command: "python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml, then python -m modal run scripts/kinyamath/online_grpo_modal.py --name ogrpo --config examples/grpo/online/qwen3/online-grpo-qwen3-4b-kinyamath.yaml (checkpoint-300)"           # the training command you ran. Its seed goes in result.seed.
   dataset: "pacyuzu/kinyamath-gsm8k-rw"           # where your FULL training dataset is, on HuggingFace
-  dataset_code: "scripts/kinyamath/translate_nllb.py"      # path of the code that generated it
+  dataset_code: "scripts/kinyamath/translate_nllb.py and scripts/kinyamath/build_sft.py --english-share 1.0"      # path of the code that generated it
   generated_with: ["Modal: facebook/nllb-200-3.3B", "OpenRouter: google/gemini-3.5-flash", "OpenRouter: google/gemini-3.6-flash", "OpenRouter: google/gemini-3.7-flash"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python scripts/kinyamath/evaluate.py --model Qwen/Qwen3-4B-Instruct-2507 --output results/base"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "masakhane/afrimgsm (data/kin/test.tsv) and scripts/kinyamath/fresh_items.py (fresh:2026:300)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
@@ -126,8 +127,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: every GPU job. vLLM serving for evals and GRPO rollouts (H100), NLLB-200 translation (L40S), Halo SFT, the five-setting SFT sweep and offline GRPO (H100); about 28 USD in total. OpenRouter: the validation set (223 held-out GSM8K questions translated by Gemini 3.5/3.6/3.7 Flash) that chose the SFT settings, and a blind two-judge comparison of explanations (Claude Sonnet 5.5 and Gemini 3.8 Flash, 150 AfriMGSM pairs each, both orders); about 13 USD of the 15 USD credit."          # which partner platforms you used, and for what
-  url: "https://github.com/pacyuzu16/halo/blob/work/scripts/kinyamath/modal_jobs.py"  # where to look at what you built, for example a demo
+  used: "Modal: every GPU job, about 62 USD in total. Online GRPO with Halo's patched vLLM 0.32.0 on one H100 and the trainer on a second, in one container with NCCL weight sync (scripts/kinyamath/online_grpo_modal.py, three 300-step runs); vLLM serving for every eval (H100); NLLB-200 translation (L40S); Halo SFT, the nine-setting SFT sweep and offline GRPO (H100). OpenRouter: the validation set (223 held-out GSM8K questions translated by Gemini 3.5/3.6/3.7 Flash) that chose the SFT settings, and a blind two-judge comparison of explanations (Claude Sonnet 5.5 and Gemini 3.8 Flash, 150 AfriMGSM pairs each, both orders); about 13 USD of the 15 USD credit."          # which partner platforms you used, and for what
+  url: "https://github.com/pacyuzu16/halo/blob/work/scripts/kinyamath/online_grpo_modal.py"  # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -164,8 +165,8 @@ writeup: "https://huggingface.co/spaces/pacyuzu/kinyamath"  # address of your wr
 artifacts: []       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "We also ran offline GRPO from the SFT model (accuracy plus 0.5 x language reward, 2,000 questions x 8 samples, groups with equal rewards dropped). It made the model worse at both doses we tried: lr 2e-6 for 802 steps gave 20.4% on AfriMGSM-kin and 73.6% on fresh items; lr 5e-7 for 200 steps gave 19.5% and 61.3%. The submitted model is the SFT model. Its settings (3 epochs, learning rate 2e-5) were chosen on a separate validation set of 223 held-out GSM8K questions (dataset config validation) among five settings: 0.428 there against 0.363 for our first setting (2 epochs, 1e-5), which scored 0.26 on AfriMGSM-kin. Two LLM judges (Claude Sonnet 5.5, Gemini 3.8 Flash) compared base and fine-tuned explanations blind, in both orders: see the writeup."           # free form: anything else the judges should know
-limitations: "Training questions are machine translated, so their wording is narrower than AfriMGSM's human translations; NLLB sometimes names one object two ways in a problem. We did not measure English math or general chat after the fine-tune. NLLB-200 is CC-BY-NC-4.0, so the translated dataset is for non-commercial use."     # free form: where it does not help, what it costs, what you did not test
+notes: "Two stages. run.command reproduces stage 1 (SFT, published as pacyuzu/kinyamath-qwen3-4b-sft); stage 2 is online GRPO from it, 300 steps, which needs two GPUs and a vLLM server, so it is not in run.command (finetune.command). Every setting was chosen on a validation set of 223 held-out GSM8K questions translated by Gemini (dataset config validation), never on the eval sets: SFT 3 epochs at 2e-5 scored 0.428 there against 0.363 for 2 epochs at 1e-5; mixing in English rows at shares 0.1 / 0.25 / 0.5 / 1.0 gave 0.456 / 0.469 / 0.457 / 0.484; online GRPO from the 1.0 mix gave 0.496 / 0.519 / 0.520 at steps 100 / 200 / 300, and from the 0.25 mix 0.493 at step 300. The eval sets were scored once, on the chosen model. Our first submitted model, SFT without English rows (tag v1-sft of the model repo), scored 0.339 on AfriMGSM-kin and only 0.082 on English GSM8K: it dropped the boxed answer in English. Offline GRPO from that model made it worse (0.204 and 0.195 on AfriMGSM-kin at two doses), and online GRPO from it reached 0.478 on validation but 0.414 in English. Two LLM judges (Claude Sonnet 5.5, Gemini 3.8 Flash) compared base and fine-tuned explanations blind, in both orders: see the writeup."           # free form: anything else the judges should know
+limitations: "Training questions are machine translated, so their wording is narrower than AfriMGSM's human translations; NLLB sometimes names one object two ways in a problem. English GSM8K drops from 0.904 to 0.797; general chat was not measured. Stage 2 (online GRPO) needs two GPUs and about 35 minutes, so run.command covers stage 1 only. NLLB-200 is CC-BY-NC-4.0, so the translated dataset is for non-commercial use."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
