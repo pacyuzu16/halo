@@ -52,7 +52,7 @@ at most 1024 new tokens, training seed 42, H100.
 
 ## How to reproduce
 
-Stage 1, SFT (one H100, about 10 minutes):
+Stage 1, SFT (one H100, about 11 minutes):
 
 ```bash
 python scripts/training/sft.py examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml --report_to=none --output_dir=/tmp/kinyamath-sft
