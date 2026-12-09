@@ -1,7 +1,7 @@
-# SFT — Qwen3-4B on Kinyarwanda math: GSM8K train questions and worked solutions translated by NLLB-200
-# (scripts/kinyamath/translate_nllb.py), plus as many English GSM8K rows, built into chat rows by
-# scripts/kinyamath/build_sft.py --english-share 1.0. The English rows keep the model's English math. Stage 1 of
-# Kinyamath; online GRPO (examples/grpo/online/qwen3/online-grpo-qwen3-4b-kinyamath.yaml) starts from it.
+# SFT — Qwen3-4B on Kinyarwanda math: GSM8K train questions and worked solutions, and MetaMathQA's rewordings of them
+# (scripts/kinyamath/build_rephrased.py), translated by NLLB-200 (scripts/kinyamath/translate_nllb.py), plus 5,359
+# English GSM8K rows that keep the model's English math, built into chat rows by scripts/kinyamath/build_sft.py.
+# Stage 1 of Kinyamath; online GRPO (examples/grpo/online/qwen3/online-grpo-qwen3-4b-kinyamath.yaml) starts from it.
 # Launch: python scripts/training/sft.py <this config>  (scripts/kinyamath/modal_jobs.py::train --method sft on Modal)
 
 # --- Model ---
@@ -10,7 +10,7 @@ model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
 
 # --- Dataset ---
 dataset:
-- pacyuzu/kinyamath-gsm8k-rw:english_mix@train   # build_sft.py --english-share 1.0
+- pacyuzu/kinyamath-gsm8k-rw:plus@train   # build_sft.py --input translations rephrased --english-share 0.50315
 conversation_field: messages
 assistant_message_template: "<|im_start|>assistant\n"
 test_size: 0.02
@@ -18,7 +18,7 @@ test_size: 0.02
 # --- Training ---
 per_device_train_batch_size: 4
 per_device_eval_batch_size: 4
-num_train_epochs: 3.0
+num_train_epochs: 2.0
 gradient_accumulation_steps: 4
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:

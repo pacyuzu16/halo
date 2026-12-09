@@ -23,9 +23,12 @@ rarely answers in Kinyarwanda. We translated GSM8K's training questions and work
 Kinyarwanda. Halo gains a `language` reward term (`halo/rewards/graders/language.py`) that scores how much of a reply
 is in a target language. It filters the data, scores the eval, and prices GRPO rollouts.
 
-Training has two stages. Stage 1 is Halo SFT (`examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml`) on the Kinyarwanda
-rows mixed with as many English GSM8K rows (`build_sft.py --english-share 1.0`). Without the English rows our first
-model scored 0.082 on English GSM8K; with them, 0.797. Stage 2 is online GRPO
+We also translated MetaMathQA's rewordings of the same training questions (`scripts/kinyamath/build_rephrased.py`),
+which doubles the Kinyarwanda worked solutions and shows each problem in more than one wording.
+
+Training has two stages. Stage 1 is Halo SFT (`examples/sft/qwen3/qwen3-4b-kinyamath-sft.yaml`, 2 epochs) on the
+Kinyarwanda rows mixed with English GSM8K rows. Without English rows our first model scored 0.082 on English GSM8K;
+with them, 0.82. Stage 2 is online GRPO
 (`examples/grpo/online/qwen3/online-grpo-qwen3-4b-kinyamath.yaml`): 300 steps, reward = correct answer + 0.5 x
 Kinyarwanda score. It ran on Modal with Halo's patched vLLM server on one H100 and the trainer on another, weights
 synced over NCCL (`scripts/kinyamath/online_grpo_modal.py`).
@@ -36,16 +39,16 @@ the chosen model. The steps on validation are in the manifest's `notes`.
 
 ## Result
 
-AfriMGSM-kin accuracy, mean of 3 seeds: 0.032 for the base model and 0.395 for ours. The 250 Kinyarwanda test problems
+AfriMGSM-kin accuracy, mean of 3 seeds: 0.032 for the base model and 0.436 for ours. The 250 Kinyarwanda test problems
 were never used in training. The box must match the reference. Sampling: seeds 0, 1 and 2, temperature 0.7, top_p 0.95,
 at most 1024 new tokens, training seed 42, H100.
 
-- AfriMGSM-kin, correct and written in Kinyarwanda: 0.016 → 0.392
-- AfriMGSM-kin, share of replies in Kinyarwanda: 0.203 → 0.985
-- AfriMGSM-kin, mean reply tokens: 854 → 146
-- fresh Rwandan-context problems (fresh:2026:300), accuracy: 0.29 → 0.944
-- fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda: 0.211 → 0.944
-- English GSM8K test, first 500 problems, English prompt (regression check): 0.904 → 0.797
+- AfriMGSM-kin, correct and written in Kinyarwanda: 0.016 → 0.436
+- AfriMGSM-kin, share of replies in Kinyarwanda: 0.203 → 0.977
+- AfriMGSM-kin, mean reply tokens: 854 → 174
+- fresh Rwandan-context problems (fresh:2026:300), accuracy: 0.29 → 0.98
+- fresh Rwandan-context problems (fresh:2026:300), correct and in Kinyarwanda: 0.211 → 0.964
+- English GSM8K test, first 500 problems, English prompt (regression check): 0.904 → 0.82
 
 ## How to reproduce
 
@@ -66,14 +69,14 @@ Score a model with `python scripts/kinyamath/evaluate.py --model <model> --outpu
 
 ## What it builds on
 
-facebook/nllb-200-3.3B (translation), openai/gsm8k train split (questions and worked solutions), masakhane/afrimgsm
+facebook/nllb-200-3.3B (translation), openai/gsm8k train split (questions and worked solutions), meta-math/MetaMathQA (rewordings of those questions), masakhane/afrimgsm
 Kinyarwanda test split (evaluation only), Gemini 3.5, 3.6 and 3.7 Flash through OpenRouter (validation set
 translation only).
 
 ## Limits
 
 The training questions are machine-translated, so their wording is narrower than AfriMGSM's human translations.
-English GSM8K drops from 0.904 to 0.797, and general chat was not measured. Stage 2 needs two GPUs and a vLLM server,
+English GSM8K drops from 0.904 to 0.82, and general chat was not measured. Stage 2 needs two GPUs and a vLLM server,
 so the one-command reproduction covers stage 1.
 
 ## Acknowledgment

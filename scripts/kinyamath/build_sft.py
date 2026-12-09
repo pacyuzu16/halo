@@ -6,6 +6,7 @@ Kinyarwanda worked solution closed by the answer in ``\\boxed{}``. Rows without 
 that share of the Kinyarwanda rows, so the fine-tune keeps following an English prompt and its ``\\boxed{}`` format.
 
     python scripts/kinyamath/build_sft.py --input train_kin_nllb.jsonl --output sft_rows.jsonl --english-share 0.5
+    python scripts/kinyamath/build_sft.py --input translations.jsonl translations_rephrased.jsonl         --output sft_rows_plus.jsonl --english-share 0.50315
 """
 
 import argparse
@@ -50,13 +51,13 @@ def build_english_rows(items: list[dict], count: int, system_prompt: str, seed: 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--input", type=Path, nargs="+", required=True, help="translated rows, read in order")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--english-share", type=float, default=0.0, help="English rows per Kinyarwanda row")
     parser.add_argument("--seed", type=int, default=0, help="draws the English rows and shuffles the mix")
     args = parser.parse_args()
     task = yaml.safe_load(TASK.read_text(encoding="utf-8"))
-    items = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line]
+    items = [json.loads(line) for path in args.input for line in path.read_text(encoding="utf-8").splitlines() if line]
     rows = [row for row in (build_row(item, task["system_prompt"]) for item in items) if row is not None]
     if args.english_share:
         count = round(args.english_share * len(rows))
