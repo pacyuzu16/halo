@@ -118,7 +118,7 @@ finetune:
   generated_with: ["Modal: facebook/nllb-200-3.3B", "OpenRouter: google/gemini-3.5-flash", "OpenRouter: google/gemini-3.6-flash", "OpenRouter: google/gemini-3.7-flash"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python scripts/kinyamath/evaluate.py --model Qwen/Qwen3-4B-Instruct-2507 --output results/base"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "masakhane/afrimgsm (data/kin/test.tsv) and scripts/kinyamath/fresh_items.py (fresh:2026:300)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: "https://x.com/tfisrw/status/2130030315141992772"  # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/tfisrw/status/2130686468804755811"  # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------

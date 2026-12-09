@@ -13,7 +13,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Team lead: @pacyuzu16
 - Branch of the public fork that holds the final code: work
 - Writeup: https://huggingface.co/spaces/pacyuzu/kinyamath
-- Post on X: https://x.com/tfisrw/status/2130030315141992772
+- Post on X: https://x.com/tfisrw/status/2130686468804755811
 
 ## What changed and why
 
