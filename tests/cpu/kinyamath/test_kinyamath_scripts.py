@@ -13,6 +13,7 @@ import pytest
 
 from halo.rewards.graders.matching import extract_last_boxed
 from scripts.kinyamath import (
+    build_rephrased,
     build_sft,
     build_validation,
     check_overlap,
@@ -255,3 +256,26 @@ def test_overlap_check_finds_copies_and_reworded_copies_but_not_new_questions():
     assert result[f"near_duplicates_at_{check_overlap.NEAR_DUPLICATE}"] == 2
     assert result["max_similarity"] == 1.0
     assert index.nearest(items[2]["question"]) == (0.0, None)
+
+
+def test_rephrasings_keep_one_per_question_and_leave_validation_out():
+    gsm8k = ["Tom has 3 apples. He buys 4 more. How many?", "A bus has 40 seats. 25 are full. How many are free?"]
+
+    def item(original: str, query: str, kind: str = "GSM_Rephrased") -> dict:
+        return {
+            "type": kind,
+            "original_question": original,
+            "query": query,
+            "response": "3 + 4 = 7\n#### 7\nThe answer is: 7",
+        }
+
+    metamath = [
+        item(gsm8k[0], "first rewording"),
+        item(gsm8k[0], "second rewording"),
+        item(gsm8k[1], "rewording of a validation question"),
+        item(gsm8k[0], "a backward question", kind="GSM_FOBAR"),
+        item("a question GSM8K does not have", "orphan"),
+    ]
+    rows = build_rephrased.build_rows(metamath, gsm8k, held_out={1})
+    assert rows == [{"id": "metamath-rephrased-0", "question": "first rewording", "answer": "3 + 4 = 7\n#### 7"}]
+    assert translate_gsm8k.final_answer(rows[0]["answer"]) == "7"

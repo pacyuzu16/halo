@@ -117,11 +117,15 @@ def wait_for_server(server: subprocess.Popen, log: Path) -> None:
 
 @app.function(gpu="H100:2", volumes={MOUNT: volume}, timeout=6 * 3600, cpu=16, memory=131072)
 def run(name: str, config: str, overrides: str = "") -> int:
-    """Serve the config's model on GPU 1, train on GPU 0, and return the trainer's exit code."""
+    """Serve the config's model (or the one ``--model_name_or_path`` in ``overrides`` names) on GPU 1, train on
+    GPU 0, and return the trainer's exit code."""
     log_dir = Path(MOUNT, "ogrpo", name)
     log_dir.mkdir(parents=True, exist_ok=True)
     config = config.replace("\\", "/")
     model = yaml.safe_load(Path("/workspace", config).read_text())["model_name_or_path"]
+    for override in overrides.split():
+        if override.startswith("--model_name_or_path="):
+            model = override.split("=", 1)[1]
     server_log = log_dir / "vllm.log"
     with server_log.open("w") as out:
         server = subprocess.Popen(
